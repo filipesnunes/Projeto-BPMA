@@ -5,7 +5,7 @@ import { Prisma, type FluxoOperacional } from "@prisma/client";
 import type { WorkflowAdapter, WorkflowContent } from "@/lib/operational-workflow/contracts";
 import type { WorkflowSignatureBridge } from "@/lib/operational-workflow/service";
 import { formatAppDateInput, getAppDate, getAppNow } from "@/lib/date-time";
-import { assertProcedureTime, operationalTime } from "@/lib/procedure-time";
+import { assertProcedureTime, operationalTime, readUnreportedTime } from "@/lib/procedure-time";
 import { parseImageUploadFromFormData } from "@/lib/image-upload";
 import { TEMPERATURE_EVIDENCE_IMAGE_MAX_BYTES } from "@/lib/image-upload-rules";
 import { getRegistroPayload } from "./record-payload";
@@ -62,7 +62,26 @@ export const temperatureAdapter: WorkflowAdapter = {
       if (draft[field].length > 4000) throw new Error("Texto excede o limite de 4000 caracteres.");
     }
     if(oldDraft.registroLegadoOriginal)draft.registroLegadoOriginal=oldDraft.registroLegadoOriginal;
-    if(previous.temperatura){draft.horarioAfericao=previous.temperatura.horarioAfericao??"";draft.horarioNaoInformado=String(previous.temperatura.horarioNaoInformado);draft.justificativaHorario=previous.temperatura.justificativaHorario??"";}
+    let correctedTime: {horarioAfericao:string|null;horarioNaoInformado:boolean;justificativaHorario:string|null}|undefined;
+    if(previous.temperatura){
+      const record=previous.temperatura;
+      const requested=input.has("corrigirHorario")||["horarioAfericao","horarioNaoInformado","justificativaHorario"].some(field=>input.has(field));
+      const submittedUnknown=input.has("corrigirHorario") ? input.get("horarioNaoInformado")==="true" : input.has("horarioNaoInformado") ? input.get("horarioNaoInformado")==="true" : record.horarioNaoInformado;
+      const submittedTime=submittedUnknown?null:input.has("horarioAfericao")?draft.horarioAfericao||null:record.horarioAfericao;
+      const submittedJustification=submittedUnknown?(input.has("justificativaHorario")?draft.justificativaHorario:record.justificativaHorario):submittedTime===record.horarioAfericao&&submittedUnknown===record.horarioNaoInformado?record.justificativaHorario:null;
+      const changed=requested&&(submittedTime!==record.horarioAfericao||submittedUnknown!==record.horarioNaoInformado||submittedJustification!==record.justificativaHorario);
+      if(changed){
+        if(previous.estado!=="REABERTO")throw Error("Reabra a aferição antes de corrigir o horário.");
+        const timeForm=new FormData();timeForm.set("horarioNaoInformado",String(submittedUnknown));timeForm.set("justificativaHorario",submittedJustification??"");
+        const unknown=readUnreportedTime(timeForm,date<getAppDate());
+        if(!unknown.horarioNaoInformado)assertProcedureTime(submittedTime??"",date);
+        correctedTime={horarioAfericao:submittedTime,...unknown};
+      }
+      const effective=correctedTime??record;
+      draft.horarioAfericao=effective.horarioAfericao??"";
+      draft.horarioNaoInformado=String(effective.horarioNaoInformado);
+      draft.justificativaHorario=effective.justificativaHorario??"";
+    }
     if (!["EM_OPERACAO", "INATIVO", "MANUTENCAO"].includes(draft.statusOperacionalEquipamento)) throw new Error("Situação do equipamento inválida.");
     const photo = await parseImageUploadFromFormData({ formData: input, key: "fotoDesvio", maxBytes: TEMPERATURE_EVIDENCE_IMAGE_MAX_BYTES });
     draft.fotoBase64 = photo?.base64 ?? oldDraft.fotoBase64 ?? previous.temperatura?.fotoBase64 ?? "";
@@ -85,8 +104,8 @@ export const temperatureAdapter: WorkflowAdapter = {
       if(previous.versoes.length)await temperatureCorrectionAudit(tx,unit,user,oldDraft,draft,false);
       return { snapshot: {}, draft, complete: false, resolved: 0, required: 1 };
     }
-    const unknown = previous.temperatura?.horarioNaoInformado ?? (operating && draft.horarioNaoInformado === "true");
-    const time = previous.temperatura ? previous.temperatura.horarioAfericao : !operating || unknown ? null : retroactive ? draft.horarioAfericao : operationalTime(getAppNow());
+    const unknown = correctedTime?.horarioNaoInformado ?? previous.temperatura?.horarioNaoInformado ?? (operating && draft.horarioNaoInformado === "true");
+    const time = correctedTime ? correctedTime.horarioAfericao : previous.temperatura ? previous.temperatura.horarioAfericao : !operating || unknown ? null : retroactive ? draft.horarioAfericao : operationalTime(getAppNow());
     if (time !== null) assertProcedureTime(time, date);
     const { turnosConferencia, ...data } = payload; void turnosConferencia;
     const projected = { ...data, data: date, turno: shift, horarioAfericao: time,

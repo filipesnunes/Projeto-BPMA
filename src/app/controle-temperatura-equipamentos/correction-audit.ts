@@ -5,6 +5,7 @@ import type {AuthenticatedUser} from "@/lib/auth-session";
 import {getAppNow} from "@/lib/date-time";
 export function temperatureAuditValues(record:ControleTemperaturaEquipamento|null,draft:Record<string,string>) {
   const values={...draft};
+  if(record)for(const key of ["horarioAfericao","horarioNaoInformado","justificativaHorario"] as const)values[key]=String(record[key]??"");
   for(const key of ["status","acaoCorretiva","categoriaEquipamento","equipamento","observacoes","responsavel","fotoTamanhoBytes"] as const)values[key]=String(record?.[key]??"");
   return values;
 }

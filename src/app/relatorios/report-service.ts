@@ -426,7 +426,7 @@ async function generateTemperaturaReport(moduleId: ReportModuleId, reportId: str
         ).length
       }
     ],
-    columns: columns([["data", "Data"], ["equipamento", "Equipamento"], ["turno", "Turno"], ["statusOperacional", "Status operacional"], ["temperatura", "Temperatura"], ["status", "Status"], ["acaoCorretiva", "Ação corretiva"], ["foto", "Foto"], ["responsavel", "Responsável"], ["dataHoraRegistro", "Data/hora do registro"]]),
+    columns: columns([["data", "Data"], ["equipamento", "Equipamento"], ["turno", "Turno"], ["statusOperacional", "Status operacional"], ["temperatura", "Temperatura"], ["status", "Status"], ["acaoCorretiva", "Ação corretiva"], ["foto", "Foto"], ["responsavel", "Responsável"], ["dataHoraRegistro", "Horário da aferição"]]),
     rows: filtered.map((item) => {
       const operacional = isTemperaturaOperacional(item.statusOperacionalEquipamento);
       const temFoto = hasImageEvidence({
@@ -434,7 +434,7 @@ async function generateTemperaturaReport(moduleId: ReportModuleId, reportId: str
         mimeType: item.fotoMimeType,
         base64: item.fotoBase64
       });
-      return { data: formatDateDisplay(item.data), equipamento: item.equipamento, turno: labelTurnoTemperatura(item.turno), statusOperacional: labelStatusOperacionalTemperatura(item.statusOperacionalEquipamento), temperatura: operacional ? formatTemperature(item.temperaturaAferida) : item.statusOperacionalEquipamento === StatusOperacionalEquipamento.INATIVO ? "INATIVO" : "Não aplicável", status: operacional ? labelStatusTemperatura(item.status) : "Não aplicável", acaoCorretiva: operacional ? valueOrDash(item.acaoCorretiva) : item.statusOperacionalEquipamento === StatusOperacionalEquipamento.MANUTENCAO ? "Em manutenção" : item.statusOperacionalEquipamento === StatusOperacionalEquipamento.INATIVO ? item.acaoCorretiva?.trim() || "Equipamento inativo — aferição não aplicável" : "-", foto: operacional && temFoto ? "Foto anexada" : "-", responsavel: item.responsavel, dataHoraRegistro: [formatDateTimeDisplay(item.createdAt), item.horarioAfericao || item.horarioNaoInformado ? `Aferição: ${temperatureMeasurementTime(item)}` : "", item.horarioNaoInformado ? `Justificativa: ${item.justificativaHorario}` : ""].filter(Boolean).join("\n") };
+      return { data: formatDateDisplay(item.data), equipamento: item.equipamento, turno: labelTurnoTemperatura(item.turno), statusOperacional: labelStatusOperacionalTemperatura(item.statusOperacionalEquipamento), temperatura: operacional ? formatTemperature(item.temperaturaAferida) : item.statusOperacionalEquipamento === StatusOperacionalEquipamento.INATIVO ? "INATIVO" : "Não aplicável", status: operacional ? labelStatusTemperatura(item.status) : "Não aplicável", acaoCorretiva: operacional ? valueOrDash(item.acaoCorretiva) : item.statusOperacionalEquipamento === StatusOperacionalEquipamento.MANUTENCAO ? "Em manutenção" : item.statusOperacionalEquipamento === StatusOperacionalEquipamento.INATIVO ? item.acaoCorretiva?.trim() || "Equipamento inativo — aferição não aplicável" : "-", foto: operacional && temFoto ? "Foto anexada" : "-", responsavel: item.responsavel, dataHoraRegistro: operacional ? temperatureMeasurementTime(item) : "-" };
     })
   });
 }

@@ -276,7 +276,7 @@ function buildEquipmentReports(params: {
                 ? valueOrEmpty(record.acaoCorretiva) || "Equipamento inativo — aferição não aplicável"
                 : "",
           responsible: valueOrEmpty(record.responsavel),
-          supervisor: record.fluxo ? (temperatureSignatureForDisplay(record.fluxo) ? reportSignatureLabel(temperatureSignatureForDisplay(record.fluxo)) : record.fluxo.estado === "REABERTO" ? "Pendente (reaberto)" : "Pendente") : record.assinaturaNutricionistaNome?reportSignatureLabel({usuarioNome:record.assinaturaNutricionistaNome,assinadoEm:record.assinaturaNutricionistaDataHora}):valueOrDash(params.supervisorByDate.get(getRecordDateKey(record)))
+          supervisor: record.fluxo ? (temperatureSignatureForDisplay(record.fluxo) ? reportSignatureLabel(temperatureSignatureForDisplay(record.fluxo)) : "Pendente") : record.assinaturaNutricionistaNome?reportSignatureLabel({usuarioNome:record.assinaturaNutricionistaNome,assinadoEm:record.assinaturaNutricionistaDataHora}):valueOrDash(params.supervisorByDate.get(getRecordDateKey(record)))
         });
       }
     }

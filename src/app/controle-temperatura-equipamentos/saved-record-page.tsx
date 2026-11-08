@@ -11,6 +11,7 @@ import {ImageUploadField} from "@/components/forms/image-upload-field";
 import {canCorrectTemperature,canReadTemperatureDate,currentTemperatureMonth} from "./correction-policy";
 import {reopenTemperatureWorkflowAction,signTemperatureWorkflowAction} from "./workflow-actions";
 import { TemperatureRecordEditForm } from "./record-edit-form";
+import { RetroactiveTemperatureTimeFields } from "./retroactive-time-fields";
 import { temperatureHistoryReturnTo, withTemperatureHistory } from "./history-navigation";
 import type {TemperatureDraft} from "./workflow-adapter";
 
@@ -44,7 +45,8 @@ export async function TemperatureSavedRecordPage({id,query={}}:{id:number;query?
     <TemperatureRecordEditForm>{hidden}<fieldset className="contents" disabled={!canEdit}>
       <label>Situação<select className="bpma-input" name="statusOperacionalEquipamento" defaultValue={draft.statusOperacionalEquipamento??record.statusOperacionalEquipamento}><option value="EM_OPERACAO">Em operação</option><option value="INATIVO">Inativo</option><option value="MANUTENCAO">Em manutenção</option></select></label>
       <label>Temperatura aferida (°C)<input className="bpma-input" inputMode="decimal" name="temperaturaAferida" defaultValue={draft.temperaturaAferida??String(record.temperaturaAferida??"")}/></label>
-      <p>Horário original: {record.horarioAfericao??(record.horarioNaoInformado?"Não informado":"Não registrado")}. Responsável original: {record.responsavel}.</p>
+      {unit?.estado==="REABERTO" ? <RetroactiveTemperatureTimeFields editing time={record.horarioAfericao} unknown={record.horarioNaoInformado} justification={record.justificativaHorario} allowUnknown={record.data<getAppDate()}/> : <p>Horário da aferição: {record.horarioAfericao??(record.horarioNaoInformado?"Não informado":"Não registrado")}.</p>}
+      <p>Responsável original: {record.responsavel}.</p>
       <label className="md:col-span-2">Observação<textarea className="bpma-input" name="observacaoStatusOperacional" defaultValue={draft.observacaoStatusOperacional??record.observacaoStatusOperacional??record.observacoes??""} maxLength={4000}/></label>
       <ImageUploadField name="fotoDesvio" label="Foto da evidência" existingImageDataUrl={draft.fotoBase64?`data:${draft.fotoMimeType};base64,${draft.fotoBase64}`:record.fotoBase64?`data:${record.fotoMimeType};base64,${record.fotoBase64}`:draft.fotoUrl||record.fotoUrl} existingFileName={draft.fotoNome||record.fotoNome} maxBytes={1024*1024} compressBeforeUpload inputClassName="bpma-input"/>
       <p className="md:col-span-2">A ação corretiva segue as regras sanitárias do equipamento. As correções preservam os dados anteriores para auditoria.</p>

@@ -72,13 +72,13 @@ const tag='COLLECTIVE-'+Date.now(),password='collective-test-password';
  const initial=await fixture(),key=r=>r.itemExtra?'extra-'+r.id:'item-'+r.itemId;
  const rows=initial.amostras.map(r=>({rowKey:key(r),nome:r.itemNome,bloqueado:false,status:r.status})),values=Object.fromEntries(initial.amostras.map(r=>[key(r),buffetRecordValues(r)]));
  const read=row=>values[row.rowKey];
- await check('1–3,6–11. 33 itens, 20 sem horário incluindo extra; proteção de existentes, desconhecidos, NS, bloqueados, assinados e vazios',async()=>{
+ await check('1–3,6–11. 33 itens, 20 sem horário incluindo extra; proteção de existentes, desconhecidos, NS, bloqueados e assinados',async()=>{
   const targets=buffetCollectiveTimeTargets(rows,read,'06:30','empty');assert.equal(targets.length,20);assert(targets.some(t=>t.rowKey.startsWith('extra-')));
   assert(!targets.some(t=>t.rowKey==='item-'+items[29].id));assert(!targets.some(t=>t.rowKey==='item-'+items[30].id));assert(!targets.some(t=>t.rowKey==='item-'+items[31].id));
   assert.equal(buffetCollectiveTimeTargets(rows.map((r,i)=>({...r,bloqueado:i===0})),read,'06:30','empty').length,19);
   assert.equal(buffetCollectiveTimeTargets(rows.map((r,i)=>({...r,status:i===0?'ASSINADO':r.status})),read,'06:30','empty').length,19);
   for(const time of ['', '6:30','24:00','06:60','invalid'])assert.throws(()=>buffetCollectiveTimeTargets(rows,read,time,'empty'),/HH:mm/);
-  assert.equal(buffetCollectiveTimeTargets([{rowKey:'blank',nome:'Extra vazio',bloqueado:false,status:'PENDENTE'}],()=>({temperaturaTipo:'NUMERICA',primeiraTc:'',tcEquipamento:''}),'06:30','replace').length,0);
+  assert.equal(buffetCollectiveTimeTargets([{rowKey:'blank',nome:'Extra vazio',bloqueado:false,status:'PENDENTE'}],()=>({temperaturaTipo:'NUMERICA',primeiraTc:'',tcEquipamento:''}),'06:30','replace').length,1);
  });
  const targets=buffetCollectiveTimeTargets(rows,read,'06:30','empty');
  const input=form({rowKey:rows.map(r=>r.rowKey),rowIntentVersion:1,intent:'complete'});
@@ -109,7 +109,25 @@ const tag='COLLECTIVE-'+Date.now(),password='collective-test-password';
  await check('20. Dia atual mantém captura automática sem horário manual',async()=>{
   const procedure=require('../src/lib/procedure-time.ts');const result=procedure.readExecutionTime(new FormData(),today);assert.equal(result.horarioExecucao,procedure.operationalTime(dates.getAppNow()));
  });
+ const blankItems=[...items];for(let i=33;i<=34;i++)blankItems.push(await prisma.controleBuffetAmostraItem.create({data:{nome:tag+' Item '+i,classificacao:'FRIO'}}));
+ const emptyDay='2026-11-08';assert(emptyDay<day,'The acceptance fixture must be retroactive.');
+ const emptyServices=[];for(const count of [33,34]){const service=await prisma.controleBuffetAmostraServico.create({data:{nome:tag+' Café da Manhã '+count}});await prisma.controleBuffetAmostraItemServico.createMany({data:blankItems.slice(0,count).map(i=>({servicoId:service.id,itemId:i.id}))});emptyServices.push({id:service.id,count});}
+ await check('Vazios: 33/34 itens recebem horário nos dois modos sem concluir aferições nem gravar valores isolados',async()=>{
+  const {validateBuffetRow}=require('../src/app/controle-buffet-amostras/row-validation.ts');
+  for(const {id,count}of emptyServices){
+   const blankRows=blankItems.slice(0,count).map(i=>({rowKey:'item-'+i.id,nome:i.nome,bloqueado:false,status:'PENDENTE'}));
+   for(const mode of ['empty','replace'])assert.equal(buffetCollectiveTimeTargets(blankRows,()=>({}),'07:52',mode).length,count);
+   const issues=validateBuffetRow(blankItems[0],{horarioExecucao:'07:52'},{date:emptyDay});assert(issues.includes('TC Equipamento válida'));assert(issues.includes('TC do Alimento válida'));assert(!issues.some(v=>v.includes('horário')));
+   const input=form({rowKey:blankRows.map(r=>r.rowKey),rowIntentVersion:1,intent:'complete'});for(const row of blankRows){input.set(row.rowKey+'-horarioExecucao','07:52');input.append('changedField',row.rowKey+'-horarioExecucao');}
+   const before=JSON.stringify(await Promise.all([inspect.fluxoOperacional.findMany({orderBy:{id:'asc'}}),inspect.controleBuffetAmostraRegistro.findMany({orderBy:{id:'asc'}}),inspect.fluxoAssinatura.findMany({orderBy:{id:'asc'}})]));
+   await assert.rejects(()=>save(operator,buffetAdapter,id+':'+emptyDay,input),/TC Equipamento|TC do Alimento/);
+   user=operator;input.set('servicoId',String(id));input.set('data',emptyDay);input.set('versao','0');input.set('intent','draft');
+   const result=await buffetActions.saveServicoItemsStateAction({status:'idle',message:''},input);assert.equal(result.status,'error');assert(result.message.includes('TC Equipamento')||result.message.includes('TC do Alimento'));
+   assert.equal(await inspect.fluxoOperacional.count({where:{modulo:'amostras',chave:id+':'+emptyDay}}),0);assert.equal(await inspect.controleBuffetAmostraRegistro.count({where:{servicoId:id,data:new Date(emptyDay)}}),0);
+   assert.equal(JSON.stringify(await Promise.all([inspect.fluxoOperacional.findMany({orderBy:{id:'asc'}}),inspect.controleBuffetAmostraRegistro.findMany({orderBy:{id:'asc'}}),inspect.fluxoAssinatura.findMany({orderBy:{id:'asc'}})])),before);
+  }
+ });
  const browser=await fixture(),todayService=await prisma.controleBuffetAmostraServico.create({data:{nome:tag+' Hoje'}});await prisma.controleBuffetAmostraItemServico.create({data:{servicoId:todayService.id,itemId:items[0].id}});
- fs.writeFileSync(path.join(dir,'fixtures.json'),JSON.stringify({database,day:retro,today:day,flowId:browser.id,serviceId:browser.chave.split(':')[0],todayServiceId:todayService.id,itemIds:items.map(i=>i.id),extraId:browser.amostras.find(r=>r.itemExtra).id,username:operator.nomeUsuario,nutriUsername:nutri.nomeUsuario,password,operatorName:operator.nomeCompleto,otherName:other.nomeCompleto,nutriName:nutri.nomeCompleto}));
+ fs.writeFileSync(path.join(dir,'fixtures.json'),JSON.stringify({database,day:retro,today:day,emptyDay,emptyServices,emptyItemIds:blankItems.map(i=>i.id),flowId:browser.id,serviceId:browser.chave.split(':')[0],todayServiceId:todayService.id,itemIds:items.map(i=>i.id),extraId:browser.amostras.find(r=>r.itemExtra).id,username:operator.nomeUsuario,nutriUsername:nutri.nomeUsuario,password,operatorName:operator.nomeCompleto,otherName:other.nomeCompleto,nutriName:nutri.nomeCompleto}));
  assert.equal(createHash('sha256').update(fs.readFileSync(path.join(root,'.env'))).digest('hex'),envHash);fs.writeFileSync(path.join(dir,'results.json'),JSON.stringify({outcomes,productionAccess:false,envUnchanged:true},null,2));
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await prisma.$disconnect();await inspect.$disconnect();});

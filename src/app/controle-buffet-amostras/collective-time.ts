@@ -1,5 +1,4 @@
 import { isValidProcedureTime } from "@/lib/procedure-time";
-import { parseTemperatureInput } from "./utils";
 import type { BuffetValues } from "./row-validation";
 
 export type CollectiveTimeMode = "empty" | "replace";
@@ -13,9 +12,8 @@ export function buffetCollectiveTimeTargets(rows: readonly CollectiveTimeRow[], 
     if (row.bloqueado || row.status === "ASSINADO") return [];
     const value = read(row);
     if (value.naoServido === "true") return [];
-    // A blank item/extra is not proof of a performed procedure. Other missing
-    // fields remain pending even when a measured item's time can be supplied.
-    if (value.temperaturaTipo !== "AMBIENTE" && parseTemperatureInput(value.primeiraTc ?? "") === null) return [];
+    // Applying a time only updates the form, including blank items/extras.
+    // Persistence still requires the operational fields validated on save.
     const previousTime = value.horarioExecucao ?? "", previousUnknown = value.horarioNaoInformado === "true";
     if (mode === "empty" && (previousTime.trim() || previousUnknown)) return [];
     if (previousTime === time && !previousUnknown && !value.justificativaHorario) return [];

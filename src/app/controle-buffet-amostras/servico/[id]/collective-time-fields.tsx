@@ -13,15 +13,19 @@ export function CollectiveTimeFields({ rows, read, onApply, disabled }: {
   const [confirmation, setConfirmation] = useState<{ time: string; targets: CollectiveTimeTarget[] } | null>(null);
   const apply = (value: string, targets: CollectiveTimeTarget[]) => {
     onApply(value, targets);
-    setMessage(`Horário ${value} aplicado a ${targets.length} item(ns). Confira os horários individuais e salve os itens do serviço para registrar as alterações.`);
+    setMessage(`Horário ${value} aplicado a ${targets.length} ${targets.length === 1 ? "item" : "itens"}. Preencha as informações obrigatórias e salve o serviço.`);
     setConfirmation(null);
   };
   const prepare = () => {
     if (disabled) return;
     try {
       const targets = buffetCollectiveTimeTargets(rows, read, time, mode);
-      if (!targets.length) { setMessage("Nenhum item elegível para esta aplicação. Horários existentes, horários não informados, itens vazios, Não servido e bloqueados são preservados conforme a opção selecionada."); return; }
-      if (mode === "replace") setConfirmation({ time, targets });
+      if (!targets.length) {
+        const editable=rows.some(row=>!row.bloqueado&&row.status!=="ASSINADO"&&read(row).naoServido!=="true");
+        setMessage(!rows.length?"Não há itens neste serviço.":!editable?"Os itens estão marcados como Não servido ou protegidos contra edição.":mode==="empty"?"Os itens editáveis já possuem horário ou declaração de Horário não informado. A opção selecionada preserva esses valores.":"Os itens editáveis já possuem o horário selecionado.");
+        return;
+      }
+      if (mode === "replace" && targets.some(target=>target.previousTime.trim()||target.previousUnknown)) setConfirmation({ time, targets });
       else apply(time, targets);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Confira o horário informado."); }
   };
@@ -35,7 +39,7 @@ export function CollectiveTimeFields({ rows, read, onApply, disabled }: {
   };
   return <section className="rounded-lg border p-4 space-y-3" aria-label="Horário de execução dos itens">
     <h2 className="font-semibold">Horário de execução dos itens</h2>
-    <p className="text-sm">Informe o horário real dos procedimentos realizados. A aplicação inclui itens extras e itens fora da busca; itens vazios, Não servido e protegidos não recebem horário.</p>
+    <p className="text-sm">Prepare o horário dos procedimentos realizados, inclusive antes das temperaturas. A aplicação inclui itens vazios, extras e itens fora da busca; Não servido e protegidos não recebem horário. Os itens continuam pendentes até o preenchimento obrigatório e o salvamento.</p>
     <label className="block text-sm">Horário de execução<input className="bpma-input" name="horarioColetivo" type="time" value={time} onChange={e => setTime(e.target.value)} disabled={disabled}/></label>
     <fieldset className="space-y-2 text-sm" disabled={disabled}><legend className="sr-only">Modo de aplicação do horário</legend>
       <label className="flex items-center gap-2"><input type="radio" name="horarioColetivoModo" value="empty" checked={mode === "empty"} onChange={() => setMode("empty")}/>Aplicar somente aos itens sem horário</label>
